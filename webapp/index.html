@@ -1,0 +1,54 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;background:#0f1115;color:#eee;font-family:system-ui;padding:16px}
+a{display:block;padding:14px;border:1px solid #2a2f3a;border-radius:12px;margin-bottom:10px;
+background:#161a21;text-decoration:none;color:inherit}
+b{display:block}small{color:#9aa4b2}
+button{padding:10px 14px;border-radius:10px;border:1px solid #2a2f3a;background:#161a21;color:#eee;font-size:15px}
+.on,.buy{background:#2f6fed;border-color:#2f6fed}.buy{width:100%;padding:14px;font-weight:700}
+.row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+</style></head><body>
+<div id="app">読み込み中…</div>
+<script>
+const tg=window.Telegram.WebApp;tg.ready();tg.expand();
+const H={"X-Init-Data":tg.initData};
+const money=n=>n.toLocaleString()+"円";
+let qty=1;
+
+function list(){
+  fetch("/api/products",{headers:H}).then(r=>r.json()).then(d=>{
+    document.getElementById("app").innerHTML=
+      "<h3>Xアカウントを選ぶ</h3>"+d.items.map(p=>
+      `<a href="javascript:void(0)" onclick="detail(${p.id})"><b>${p.name}</b>
+       <small>在庫 ${p.stock} / ${money(p.price_yen)}</small></a>`).join("");
+  }).catch(e=>document.getElementById("app").textContent="読み込み失敗 "+e);
+}
+
+function detail(id){
+  fetch(`/api/product?id=${id}`,{headers:H}).then(r=>r.json()).then(p=>{
+    const pr=[[1,p.price_yen]];
+    if(p.price_5)pr.push([5,p.price_5]);
+    if(p.price_10)pr.push([10,p.price_10]);
+    document.getElementById("app").innerHTML=
+      `<h3>${p.name}</h3><small>${p.tagline||""}</small>`+
+      pr.map(([a,c])=>`<div>${a}個 ${money(c)}/個</div>`).join("")+
+      `<p>在庫 ${p.stock}個</p><div class="row" id="q"></div>
+       <button class="buy" id="buy">購入する</button>
+       <p><button onclick="list()">戻る</button></p>`;
+    const qb=document.getElementById("q");
+    pr.forEach(([a])=>{if(a>p.stock)return;const e=document.createElement("button");
+      e.textContent=a+"個";e.onclick=()=>{qty=a;mark()};qb.appendChild(e);});
+    function mark(){[...qb.children].forEach(e=>e.classList.toggle("on",e.textContent===qty+"個"))}
+    mark();
+    document.getElementById("buy").onclick=async()=>{
+      const r=await fetch(`/api/order?product_id=${id}&qty=${qty}`,{method:"POST",headers:H});
+      if(!r.ok){tg.showAlert("在庫が不足しています");return;}
+      const d=await r.json();
+      tg.openTelegramLink(`https://t.me/${d.bot}?start=pay_${d.order_id}`);
+    };
+  });
+}
+list();
+</script></body></html>
